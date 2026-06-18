@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Crazy Robo: Sonsuz Dünya ve Trafik - V15</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #333; font-family: sans-serif; }
+        #bilgi { position: absolute; top: 10px; left: 10px; color: white; background: rgba(0,0,0,0.7); padding: 10px; border-radius: 5px; pointer-events: none; z-index: 100; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <div id="bilgi">🚀 KONTROL: Ok Tuşları ile Kırmızı Arabayı Sür! <br> (Yürümek/Sürmek için ekrana 1 kere tıkla)</div>
+
+    <script>
+        // --- SAHNE VE KAMERA AYARLARI ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); // Gökyüzü
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Işıklar
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+        dirLight.position.set(10, 20, 10);
+        scene.add(dirLight);
+
+        // --- DÜNYA, YOLLAR VE KALDIRIMLAR ---
+        const worldGroup = new THREE.Group();
+        scene.add(worldGroup);
+
+        // Çimenlik Zemin
+        const groundGeo = new THREE.PlaneGeometry(200, 200);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        worldGroup.add(ground);
+
+        // Yollar (Asfalt)
+        function createRoad(x, z, w, d) {
+            const roadGeo = new THREE.BoxGeometry(w, 0.02, d);
+            const roadMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+            const road = new THREE.Mesh(roadGeo, roadMat);
+            road.position.set(x, 0.01, z);
+            worldGroup.add(road);
+        }
+        // Ana caddeler ve kesişen yollar
+        createRoad(0, 0, 20, 200);   // Dikey ana yol
+        createRoad(0, 0, 200, 20);   // Yatay ana yol
+
+        // Kaldırımlar
+        function createSidewalk(x, z, w, d) {
+            const sideGeo = new THREE.BoxGeometry(w, 0.1, d);
+            const sideMat = new THREE.MeshStandardMaterial({ color: 0xaaaaaa });
+            const side = new THREE.Mesh(sideGeo, sideMat);
+            side.position.set(x, 0.05, z);
+            worldGroup.add(side);
+        }
+        // Yolların kenarlarına kaldırımlar
+        createSidewalk(-11, 0, 2, 200);
+        createSidewalk(11, 0, 2, 200);
+        createSidewalk(0, -11, 200, 2);
+        createSidewalk(0, 11, 200, 2);
+
+        // --- ÇEVRE (AĞAÇLAR) ---
+        function createTree(x, z) {
+            const tree = new THREE.Group();
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.5), new THREE.MeshStandardMaterial({color: 0x5c4033}));
+            trunk.position.y = 0.75;
+            const leaves = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), new THREE.MeshStandardMaterial({color: 0x1b5e20}));
+            leaves.position.y = 1.8;
+            tree.add(trunk, leaves);
+            tree.position.set(x, 0, z);
+            worldGroup.add(tree);
+        }
+        // Kaldırım kenarlarına ağaçlar dikelim
+        for(let i = -80; i <= 80; i += 20) {
+            if (Math.abs(i) > 15) {
+                createTree(-15, i);
+                createTree(15, i);
+                createTree(i, -15);
+                createTree(i, 15);
+            }
+        }
+
+        // --- BİZİM OYUNCU (KIRMIZI SPOR ARABA) ---
+        const playerCar = new THREE.Group();
+        const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 2.5), new THREE.MeshStandardMaterial({ color: 0xff0000 })); // Kırmızı
+        bodyMesh.position.y = 0.4;
+        const cabinMesh = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.5, 1.2), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+        cabinMesh.position.set(0, 0.8, -0.2);
+        playerCar.add(bodyMesh, cabinMesh);
+        playerCar.position.set(3, 0, 30); // Başlangıç pozisyonu
+        scene.add(playerCar);
+
+        // --- NPC TRAFİK (KENDİ GİDEN FARKLI RENKLİ ARABALAR) ---
+        const npcCars = [];
+        const carColors = [0x00ff00, 0x00ffff, 0xffaa00, 0xff00ff, 0xffffff];
+
+        function createNpcCar(x, z, speed, color) {
+            const npc = new THREE.Group();
+            const bMat = new THREE.MeshStandardMaterial({ color: color });
+            const cMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 2.5), bMat);
+            body.position.y = 0.4;
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.5, 1.2), cMat);
+            cabin.position.set(0, 0.8, -0.2);
+            npc.add(body, cabin);
+            npc.position.set(x, 0, z);
+            
+            npc.userData = { speed: speed, initialZ: z };
+            scene.add(npc);
+            npcCars.push(npc);
+        }
+        // Yollara rastgele renklerde akan arabalar ekleyelim
+        createNpcCar(-3, -50, 0.15, carColors[0]);
+        createNpcCar(-3, 10, 0.2, carColors[1]);
+        createNpcCar(-5, -20, 0.12, carColors[2]);
+        createNpcCar(4, -80, -0.18, carColors[3]); 
+        createNpcCar(6, 40, -0.15, carColors[4]);
+
+        // --- İNSANLAR VE ÇETELER (KOLLU BACAKLI BİZİM TARZ) ---
+        const people = [];
+
+        function createPerson(x, z, isGang) {
+            const person = new THREE.Group();
+            
+            // Gövde (Çete siyah takım giyer, normal insan mavi tişört)
+            const bodyGeo = new THREE.BoxGeometry(0.4, 0.7, 0.2);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: isGang ? 0x111111 : 0x0088cc });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 0.65;
+            person.add(body);
+            
+            // Küp Kafa
+            const headGeo = new THREE.BoxGeometry(0.3, 0.3, 0.3);
+            const headMat = new THREE.MeshStandardMaterial({ color: 0xffdbac });
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.position.y = 1.15;
+            person.add(head);
+
+            // Kollar
+            const armGeo = new THREE.BoxGeometry(0.12, 0.4, 0.12);
+            const armMat = new THREE.MeshStandardMaterial({ color: isGang ? 0x111111 : 0xffdbac });
+            const leftArm = new THREE.Mesh(armGeo, armMat);
+            leftArm.position.set(-0.28, 0.65, 0);
+            const rightArm = new THREE.Mesh(armGeo, armMat);
+            rightArm.position.set(0.28, 0.65, 0);
+            person.add(leftArm, rightArm);
+
+            // Bacaklar
+            const legGeo = new THREE.BoxGeometry(0.15, 0.4, 0.15);
+            const legMat = new THREE.MeshStandardMaterial({ color: isGang ? 0x111111 : 0x333333 });
+            const leftLeg = new THREE.Mesh(legGeo, legMat);
+            leftLeg.position.set(-0.12, 0.2, 0);
+            const rightLeg = new THREE.Mesh(legGeo, legMat);
+            rightLeg.position.set(0.12, 0.2, 0);
+            person.add(leftLeg, rightLeg);
+
+            person.position.set(x, 0, z);
+            person.userData = { 
+                isGang: isGang, 
+                time: Math.random() * 100,
+                speedX: isGang ? 0 : (Math.random() - 0.5) * 0.03,
+                speedZ: isGang ? 0 : (Math.random() - 0.5) * 0.03
+            };
+            
+            scene.add(person);
+            people.push(person);
+        }
+
+        // Köşede racon kesen çete grubu (Ağır Abiler)
+        createPerson(12, 12, true);
+        createPerson(12.6, 12, true);
+        createPerson(12.3, 12.5, true);
+
+        // Kaldırımlarda gezen normal insanlar
+        createPerson(-12, -30, false);
+        createPerson(-12, 20, false);
+        createPerson(12, -10, false);
+        createPerson(25, 12, false);
+
+        // --- HAREKET VE YÜRÜME KONTROLLERİ ---
+        const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+        
+        window.addEventListener('keydown', (e) => { if(keys[e.key] !== undefined) keys[e.key] = true; });
+        window.addEventListener('keyup', (e) => { if(keys[e.key] !== undefined) keys[e.key] = false; });
+
+        // Kamera Pozisyonu Ayarı
+        camera.position.set(0, 8, 15);
+
+        // --- ANA ANİMASYON DÖNGÜSÜ (ANIMATE) ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // 1. Oyuncu Arabasının Hareketi (Yürüme/Sürme Sorununu Çözen Kısım)
+            const carSpeed = 0.3;
+            if (keys.ArrowUp) playerCar.position.z -= carSpeed;
+            if (keys.ArrowDown) playerCar.position.z += carSpeed;
+            if (keys.ArrowLeft) playerCar.position.x -= carSpeed;
+            if (keys.ArrowRight) playerCar.position.x += carSpeed;
+
+            // Kamera oyuncuyu takip etsin
+            camera.position.set(playerCar.position.x, playerCar.position.y + 6, playerCar.position.z + 12);
+            camera.lookAt(playerCar.position);
+
+            // 2. NPC Arabaların Trafikte İlerlemesi
+            npcCars.forEach(npc => {
+                npc.position.z += npc.userData.speed;
+                // Haritadan çok uzaklaşınca geri dönsünler (Sonsuz Trafik)
+                if (Math.abs(npc.position.z) > 100) {
+                    npc.position.z = -npc.position.z;
+                }
+            });
+
+            // 3. İnsanların ve Çetelerin Animasyonları
+            people.forEach(p => {
+                p.userData.time += 0.05;
+
+                if (p.userData.isGang) {
+                    // Çeteler durur ve kollarını racon keser gibi yukarı aşağı sallar
+                    p.children[2].rotation.x = Math.sin(p.userData.time * 2) * 0.4;
+                    p.children[3].rotation.x = Math.cos(p.userData.time * 2) * 0.4;
+                } else {
+                    // Normal insanlar kaldırımlarda rastgele yürür, bacakları sallanır
+                    p.position.x += p.userData.speedX;
+                    p.position.z += p.userData.speedZ;
+
+                    // Kaldırımdan çok çıkarlarafsa geri dönsünler
+                    if(Math.abs(p.position.x) > 90 || Math.abs(p.position.z) > 90) {
+                        p.userData.speedX *= -1;
+                        p.userData.speedZ *= -1;
+                    }
+
+                    p.children[4].rotation.x = Math.sin(p.userData.time * 3) * 0.5; // Sol bacak
+                    p.children[5].rotation.x = -Math.sin(p.userData.time * 3) * 0.5; // Sağ bacak
+                }
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        // Oyunu başlat
+        animate();
+
+        // Ekran küçülüp büyürse oyunu koru
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+    </script>
+</body>
+</html>
+// --- DÜZELTİLMİŞ HAREKET KODU ---
+function animate() {
+    requestAnimationFrame(animate);
+
+    // Kırmızı Arabanın Hareket Mantığı (Hızlanma ve Pozisyon)
+    const carSpeed = 0.5; // Hızı biraz artırdım, belki çok yavaştı
+    if (keys.ArrowUp) playerCar.position.z -= carSpeed;
+    if (keys.ArrowDown) playerCar.position.z += carSpeed;
+    if (keys.ArrowLeft) playerCar.position.x -= carSpeed;
+    if (keys.ArrowRight) playerCar.position.x += carSpeed;
+
+    // KAMERA BAĞLANTISI (Burayı kesin yap)
+    // Kamerayı doğrudan arabanın pozisyonuna kilitliyoruz
+    camera.position.set(playerCar.position.x, playerCar.position.y + 5, playerCar.position.z + 10);
+    camera.lookAt(playerCar.position);
+
+    // ... diğer npc ve insan kodları buraya aynen devam eder ...
+
